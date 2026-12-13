@@ -2535,7 +2535,7 @@ def first_networks(models: Path, first_job: str) -> list[list[Path]]:
     Files that are not there are left out."""
     rembg, moge, dino = models / "RMBG-2.0" / "model.safetensors", None, models / "dinov3" / "model.safetensors"
     if first_job == "single":
-        repo = models / "hub" / "models--Ruicheng--moge-2-vitl"
+        repo = models / "hub" / "models--microsoft--moge-2-vitl"
         try:
             revision = (repo / "refs" / "main").read_text(encoding="utf-8").strip()
         except OSError:

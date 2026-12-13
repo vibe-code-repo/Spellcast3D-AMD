@@ -165,7 +165,7 @@ PIXAL3D_MODELS_BYTES = 27_500_000_000  # all of it (measured 27.497 GB at c809a0
 PIXAL3D_COPIES_LATER = ("Pixal3D works without them: it reads the original files, which takes longer. They are made "
                         "the next time Pixal3D is installed or updated.")
 PIXAL3D_HF_REPO = "TencentARC/Pixal3D"
-MOGE_HF_REPO = "Ruicheng/moge-2-vitl"
+MOGE_HF_REPO = "microsoft/moge-2-vitl"
 # An interrupted download this big is continued over plain HTTPS: huggingface_hub resumes a partial file
 # there, while an Xet download starts the file again from its first byte (the files are 5.5 GB).
 RESUME_OVER_HTTPS_BYTES = 200_000_000
