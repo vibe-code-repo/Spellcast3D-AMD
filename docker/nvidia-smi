@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Spellcast3D-AMD: part of the AMD/ROCm port of Spellcast3D (https://github.com/IgorAherne/spellcast3d).
+# Copyright (c) 2026 Spellcast3D-AMD contributors. Licensed under the AGPL-3.0 (see code/LICENSE and NOTICE).
+# Stand-in for nvidia-smi on an AMD card (Spellcast3D asks it for the card). Reads the card from sysfs/rocm.
+# Reports a fake NVIDIA-like row: index,name,compute_cap,memory.total(MiB),memory.used(MiB),driver_version,uuid
+D=$(ls -d /sys/class/drm/card*/device 2>/dev/null | while read d; do [ "$(cat $d/vendor 2>/dev/null)" = 0x1002 ] && [ -r $d/mem_info_vram_total ] && echo $d && break; done)
+[ -z "$D" ] && exit 9
+T=$(( $(cat $D/mem_info_vram_total) / 1048576 )); U=$(( $(cat $D/mem_info_vram_used 2>/dev/null || echo 0) / 1048576 ))
+NAME="${SPELLCAST_GPU_NAME:-AMD Radeon RX 7900 XT (ROCm)}"
+case "$*" in
+  *--query-gpu*) echo "0, $NAME, 8.0, $T, $U, 570.00, GPU-00000000-0000-0000-0000-000000000000" ;;
+  *) echo "AMD ROCm stand-in for nvidia-smi: $NAME, $U / $T MiB" ;;
+esac

@@ -1,0 +1,48 @@
+# Spellcast3D-AMD: part of the AMD/ROCm port of Spellcast3D (https://github.com/IgorAherne/spellcast3d).
+# Copyright (c) 2026 Spellcast3D-AMD contributors. Licensed under the AGPL-3.0 (see code/LICENSE and NOTICE).
+#
+# Start with ./run.sh (it fills in VIDEO_GID / RENDER_GID / SPELLCAST_UID), or set them yourself:
+#   VIDEO_GID=$(getent group video | cut -d: -f3) RENDER_GID=$(getent group render | cut -d: -f3) docker compose up -d
+# The page: http://127.0.0.1:7770 (SPELLCAST_PORT). Models, projects and exports are named volumes; set MODELS_DIR,
+# PROJECTS_DIR, EXPORTS_DIR to a host folder to bind-mount one instead (it must be writable by SPELLCAST_UID).
+name: spellcast3d-amd
+services:
+  spellcast3d:
+    build:
+      context: .
+      args:
+        GPU_TARGETS: ${GPU_TARGETS:-gfx1100}
+        BUILD_JOBS: ${BUILD_JOBS:-8}
+        SPELLCAST_UID: ${SPELLCAST_UID:-1000}
+        SPELLCAST_GID: ${SPELLCAST_GID:-1000}
+    image: ${SPELLCAST_IMAGE:-spellcast3d-amd:latest}
+    # The host's network: the hub serves only 127.0.0.1 (it refuses other clients), so the page is reachable from
+    # this PC only, as with the original Spellcast3D. Its tools use the ports 7771-7777 on 127.0.0.1.
+    network_mode: host
+    devices:
+      - /dev/kfd
+      - /dev/dri
+    group_add:
+      - "${VIDEO_GID:?set VIDEO_GID (getent group video) or start with ./run.sh}"
+      - "${RENDER_GID:?set RENDER_GID (getent group render) or start with ./run.sh}"
+    ipc: host
+    security_opt:
+      - seccomp=unconfined
+    init: true
+    environment:
+      SPELLCAST_PORT: ${SPELLCAST_PORT:-7770}
+      SPELLCAST_NO_INSTALL: ${SPELLCAST_NO_INSTALL:-0}
+      SPELLCAST_SKINTOKENS_DOWNLOAD: ${SPELLCAST_SKINTOKENS_DOWNLOAD:-1}
+      # Tested with 11.0.0 on an RX 7900 XT (gfx1100); set it empty or to your card's value for other cards.
+      HSA_OVERRIDE_GFX_VERSION: ${HSA_OVERRIDE_GFX_VERSION:-11.0.0}
+    volumes:
+      - ${MODELS_DIR:-models}:/opt/spellcast3d/models
+      - ${PROJECTS_DIR:-projects}:/opt/spellcast3d/projects
+      - ${EXPORTS_DIR:-exports}:/opt/spellcast3d/exports
+      - cache:/home/spellcast/.cache
+    restart: "no"
+volumes:
+  models:
+  projects:
+  exports:
+  cache:

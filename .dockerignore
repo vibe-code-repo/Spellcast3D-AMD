@@ -1,0 +1,27 @@
+# Spellcast3D-AMD: what the image build does not need. .git stays: the build checks out the tools' submodules.
+.git/modules
+code/venvs
+code/logs
+code/tmp
+code/settings.json
+code/forge
+code/pixal3d
+code/hi3d
+code/instant-meshes
+code/lato2
+code/triflow
+models/*/*
+!models/*/.gitkeep
+projects
+exports
+release
+tools/python
+tools/git
+.home
+build-rocm
+**/__pycache__
+**/*.pyc
+**/*.orig-rig
+*.log
+spellcast3d-config.ini
+prompt-library*.json

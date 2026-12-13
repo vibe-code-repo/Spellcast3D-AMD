@@ -81,3 +81,18 @@ Desktop.ini
 /reports
 /temp_code
 /research_notes
+
+# --- Spellcast3D-AMD (AMD / ROCm port): local build and test leftovers ---
+*.orig-rig
+/.home/
+/build-rocm/
+/build72*
+/*.log
+/*.pid
+/hf_missing.txt
+/stacks*.txt
+/where*.txt
+/try*.json
+/try_out.txt
+/p3d_*
+/code/pixal3d/calibration.json
