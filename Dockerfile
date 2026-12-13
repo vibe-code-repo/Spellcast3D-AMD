@@ -171,7 +171,7 @@ RUN set -eux; \
 RUN set -eux; \
     tools/python/bin/python3 code/install.py --only hub,imesh; \
     V=code/venvs/rocm72; \
-    "$V/bin/pip" install -q --no-deps --no-build-isolation code/triflow/third_party/pyfqmr-triflow; \
+    CC=gcc CXX=g++ "$V/bin/pip" install -q --no-deps --no-build-isolation code/triflow/third_party/pyfqmr-triflow; \
     echo /opt/spellcast3d/code/rocm_shims > "$V/lib/python3.11/site-packages/rocm_shims.pth"; \
     for t in pixal3d lato2 triflow; do ln -sfn rocm72 "code/venvs/$t"; done; \
     cd code && ../tools/python/bin/python3 ../docker/rocm_setup.py qwen-venv && \
