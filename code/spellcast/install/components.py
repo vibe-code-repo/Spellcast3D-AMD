@@ -836,6 +836,10 @@ def pixal3d_calibration_work(gpu_info: gpu.GpuInfo | None = None,
     steps of a card below sm_80 cut short by a passing cause (CALIBRATION_RETRY_WORK: at the next start, behind the
     same notice, CALIBRATION_RETRIES times at most); Settings > Debugging measures again on request, through
     `drop_pixal3d_calibration`. Fast: one small file read (nvidia-smi once a process)."""
+    if os.environ.get("SPELLCAST_ROCM") == "1":
+        # SC3D-AMD: the calibration times NVIDIA-only kernels (SageAttention, int8 tiles, spconv's GEMMs) that the ROCm
+        # build never uses (it runs torch's SDPA and the pure-torch stand-ins in code/rocm_shims): nothing to measure.
+        return None
     info = gpu_info if gpu_info is not None else _card()
     if info is None or not gpu.pixal3d_supported(info)[0]:
         return None

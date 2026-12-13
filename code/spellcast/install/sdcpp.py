@@ -243,7 +243,7 @@ VERIFY_CODE = ("import ctypes, os\n"
                "print(devices)\n"
                f"if len(commit) < 7 or not '{COMMIT}'.startswith(commit):\n"
                f"    raise SystemExit('{LIBRARY} is not the pinned build ({ENGINE.tag})')\n"
-               "if 'CUDA' not in devices: raise SystemExit('stable-diffusion.cpp cannot use the NVIDIA GPU')\n"
+               "if 'CUDA' not in devices and 'ROCm' not in devices: raise SystemExit('stable-diffusion.cpp cannot use the NVIDIA GPU')\n"
                "import fastapi, uvicorn, PIL\n"
                "print('Qwen-Image 2.1 runtime OK')\n")
 
@@ -560,3 +560,24 @@ def _rel(path: Path) -> str:
         return str(path.relative_to(paths.ROOT))
     except ValueError:
         return str(path)
+
+
+# ---- AMD / ROCm container build (spellcast3d-amd): the engine is our own HIP build of the same pinned commit, which
+# the container image keeps in /opt/sdcpp-hip (libstable-diffusion.so, ggml linked in, ROCm libraries from the image).
+# No CUDA runtime, no NVIDIA packages. Switched on by SPELLCAST_ROCM=1.
+if os.environ.get("SPELLCAST_ROCM") == "1":
+    CUDA_PACKAGES = ()
+
+    def runtime_missing(folder: Path | None = None) -> list[str]:
+        folder = folder or paths.QWEN_SDCPP
+        src = Path("/opt/sdcpp-hip") / LIBRARY
+        if not (folder / LIBRARY).is_file() and src.is_file():
+            folder.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, folder / LIBRARY)
+        return [] if (folder / LIBRARY).is_file() else [LIBRARY]
+
+    def cuda_missing(folder: Path | None = None) -> list[str]:
+        return []
+
+    def missing(folder: Path | None = None) -> list[str]:
+        return runtime_missing(folder)

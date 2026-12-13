@@ -179,6 +179,10 @@ class Pixal3DAdapter(ToolAdapter):
         sage = (settings.get("pixal3d") or {}).get("sage", "auto")
         int8 = (settings.get("pixal3d") or {}).get("int8", "auto")
         coarse_exact = (settings.get("pixal3d") or {}).get("coarse_exact")
+        rocm_args: list[str] = []
+        if os.environ.get("SPELLCAST_ROCM") == "1":   # SC3D: AMD card (ROCm): torch's SDPA, no SageAttention / int8 kernels
+            attn, sage, int8 = "sdpa", False, False
+            rocm_args = ["--low-vram", "on"]
         return LaunchSpec(
             argv=[str(paths.venv_python(self.tool_id)), str(paths.LAUNCHERS / "pixal3d_server.py"),
                   "--repo", str(paths.PIXAL3D_DIR),
@@ -195,7 +199,7 @@ class Pixal3DAdapter(ToolAdapter):
                   # The conditioning and the coarse stages as the original computes them (sm_80+), unless the 3D
                   # panel's "Faster 3D generation" is on (pixal3d.coarse_exact false)
                   "--coarse-exact", "off" if coarse_exact is False else "on",
-                  "--projects-root", str(paths.PROJECTS)],
+                  "--projects-root", str(paths.PROJECTS), *rocm_args],
             cwd=paths.PIXAL3D_DIR,
             env=paths.clean_env(self.tool_id, extra={**gpu.pixal3d_card_env(self._gpu), **_calibration_due(self._gpu)}),
             ready_timeout=READY_TIMEOUT,

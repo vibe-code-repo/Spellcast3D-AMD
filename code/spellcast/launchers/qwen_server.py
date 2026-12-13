@@ -455,7 +455,7 @@ REFERENCE_BUDGET_MB = 10 * 1024
 # over its steps); two runs give the same bits. The prefix cache stays F16 and the step's working memory the same
 # (741.5 MB at 1024x1024 without example pictures).
 ATTENTIONS = ("auto", "flash", "sage")
-SAGE_MIN_CAPABILITY = (8, 0)       # the sage op's kernels: sm_80 and newer (ggml-cuda/sage-attn.cu)
+SAGE_MIN_CAPABILITY = (99, 0) if os.environ.get("SPELLCAST_ROCM") == "1" else (8, 0)       # the sage op's kernels: sm_80 and newer (ggml-cuda/sage-attn.cu)
 
 # ---- the diffusion weights in page-locked RAM ----------------------------------------------------------------------
 # SD_PIN_PARAMS names the models ("diffusion", "text_encoder", "vae", "all") whose weights a stable-diffusion.cpp build

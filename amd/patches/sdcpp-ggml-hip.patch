@@ -1,0 +1,175 @@
+diff --git a/src/ggml-cuda/mmq.cu b/src/ggml-cuda/mmq.cu
+index 9652b71a..1431c0f2 100644
+--- a/src/ggml-cuda/mmq.cu
++++ b/src/ggml-cuda/mmq.cu
+@@ -2,7 +2,10 @@
+ #include "mmq.cuh"
+ #include "quantize.cuh"
+ #include "mmid.cuh"
++// SC3D_HIP_STUB
++#ifndef GGML_USE_HIP
+ #include "mmqx-dp4a.cuh"
++#endif
+ 
+ #include <algorithm>
+ #include <array>
+@@ -88,6 +91,7 @@ static void ggml_cuda_mul_mat_q_switch_type(ggml_backend_cuda_context & ctx, con
+     }
+ }
+ 
++#ifndef GGML_USE_HIP
+ // ---- MMQX (mmqx-dp4a.cuh): MMQ's Q4_K / Q5_K products bit for bit, laid out for the GTX 10xx --------------------------
+ 
+ // On by default on cc 6.1 cards (the GTX 10xx: measured there, NOTES-mmqx.md); GGML_CUDA_MMQX=off keeps MMQ.
+@@ -199,6 +203,8 @@ static void ggml_cuda_mul_mat_qx(ggml_backend_cuda_context & ctx, const mmq_args
+     }
+ }
+ 
++#endif // GGML_USE_HIP
++
+ void ggml_cuda_mul_mat_q(
+         ggml_backend_cuda_context & ctx, const ggml_tensor * src0, const ggml_tensor * src1, const ggml_tensor * ids, ggml_tensor * dst,
+         const ggml_cuda_quantize_pre_op * src1_pre_op, char * src1_q8_1_given, bool src1_q8_1_filled) {
+@@ -302,10 +308,12 @@ void ggml_cuda_mul_mat_q(
+             ne02, ne12, s02, s12, s2,
+             ne03, ne13, s03, s13, s3,
+             ne1, ne1};
++#ifndef GGML_USE_HIP
+         if (ggml_cuda_mmqx_takes(args, cc)) {
+             ggml_cuda_mul_mat_qx(ctx, args, cc, stream);
+             return;
+         }
++#endif
+         ggml_cuda_mul_mat_q_switch_type(ctx, args, stream);
+         return;
+     }
+diff --git a/src/ggml-cuda/mmqx-dp4a.cuh b/src/ggml-cuda/mmqx-dp4a.cuh
+index e5332b28..5145f59b 100644
+--- a/src/ggml-cuda/mmqx-dp4a.cuh
++++ b/src/ggml-cuda/mmqx-dp4a.cuh
+@@ -33,8 +33,16 @@
+ // - The next chunk goes global -> registers before the current chunk's math and registers -> the other shared buffer
+ //   after it (no cp.async on Pascal): one barrier per chunk.
+ 
++#if defined(GGML_USE_HIP)
++#include <hip/hip_runtime.h>
++#else
+ #include <cuda_runtime.h>
++#endif
++#if defined(GGML_USE_HIP)
++#include <hip/hip_fp16.h>
++#else
+ #include <cuda_fp16.h>
++#endif
+ #include <cstddef>
+ #include <cstdint>
+ 
+diff --git a/src/ggml-cuda/rope.cu b/src/ggml-cuda/rope.cu
+index fe5555bd..6868e79d 100644
+--- a/src/ggml-cuda/rope.cu
++++ b/src/ggml-cuda/rope.cu
+@@ -1025,7 +1025,7 @@ static __global__ void rope_table_f32(
+     const bool odd = lane & 1;
+ #pragma unroll
+     for (int k = 0; k < nc; ++k) {
+-        const float other = __shfl_xor_sync(0xffffffff, v[k], 1);
++        const float other = __shfl_xor_sync(0xffffffff, v[k], 1, 32);
+         const int   col   = 32*k + lane;
+         if (col < ncols) {
+             const float  xe = odd ? other : v[k];
+diff --git a/src/ggml-cuda/vendors/hip.h b/src/ggml-cuda/vendors/hip.h
+index 94ec19c6..c18b1a78 100644
+--- a/src/ggml-cuda/vendors/hip.h
++++ b/src/ggml-cuda/vendors/hip.h
+@@ -93,6 +93,7 @@
+ #define cudaMemcpyAsync hipMemcpyAsync
+ #define cudaMemcpyPeerAsync hipMemcpyPeerAsync
+ #define cudaMemcpy2DAsync hipMemcpy2DAsync
++#define cudaMemcpy2D hipMemcpy2D
+ #define cudaMemcpyDeviceToDevice hipMemcpyDeviceToDevice
+ #define cudaMemcpyDeviceToHost hipMemcpyDeviceToHost
+ #define cudaMemcpyHostToDevice hipMemcpyHostToDevice
+diff --git a/src/ggml-cuda/w8a8-emu.cu b/src/ggml-cuda/w8a8-emu.cu
+index fa1af539..983f53f2 100644
+--- a/src/ggml-cuda/w8a8-emu.cu
++++ b/src/ggml-cuda/w8a8-emu.cu
+@@ -1,3 +1,8 @@
++// SC3D_HIP_STUB
++#include "w8a8-emu.cuh"
++#if defined(GGML_USE_HIP)
++bool ggml_cuda_w8a8_emu(ggml_backend_cuda_context &, const ggml_tensor *, const ggml_tensor *, ggml_tensor *) { return false; }
++#else
+ // Research emulation of int8 matmul formats for picture tests, through exact f32 GEMMs of quantized-then-dequantized
+ // operands (every format is reproduced to f32 rounding). Inactive unless GGML_CUDA_W8A8 is set:
+ //   tok                       int8 activations per token, int8 weights per output channel
+@@ -323,3 +328,5 @@ bool ggml_cuda_w8a8_emu(ggml_backend_cuda_context & ctx, const ggml_tensor * src
+     CUBLAS_CHECK(cublasSetMathMode(h, CUBLAS_TF32_TENSOR_OP_MATH));
+     return true;
+ }
++
++#endif // GGML_USE_HIP
+diff --git a/src/ggml-cuda/w8a8-format.cuh b/src/ggml-cuda/w8a8-format.cuh
+index feebae3f..3847bd73 100644
+--- a/src/ggml-cuda/w8a8-format.cuh
++++ b/src/ggml-cuda/w8a8-format.cuh
+@@ -3,7 +3,11 @@
+ // The W8A8 path's tile constants and the layout of its quantized activations (q_x int8 rows, the per-32 sub-scales sy
+ // in the token tile's order, d_t), shared by its kernels (w8a8.cuh) and the fused norm writer (norm.cu).
+ 
++#if defined(GGML_USE_HIP)
++#include <hip/hip_runtime.h>
++#else
+ #include <cuda_runtime.h>
++#endif
+ #include <cstdint>
+ 
+ // The activations' sub-scale range: sy in 1 .. W8A8_SY_MAX (5 bits), d_g = d_t * sy / W8A8_SY_MAX. The GEMM adds
+diff --git a/src/ggml-cuda/w8a8-mm.cu b/src/ggml-cuda/w8a8-mm.cu
+index 8be5779d..3576f272 100644
+--- a/src/ggml-cuda/w8a8-mm.cu
++++ b/src/ggml-cuda/w8a8-mm.cu
+@@ -1,3 +1,17 @@
++// SC3D_HIP_STUB: the W8A8 path is NVIDIA-only (inline PTX); on HIP nothing is supported, ggml falls back to MMQ.
++#include "w8a8-mm.cuh"
++#if defined(GGML_USE_HIP)
++bool ggml_cuda_w8a8_supported(const ggml_backend_cuda_context &, const ggml_tensor *, const ggml_tensor *) { return false; }
++void ggml_cuda_w8a8_act_alloc(ggml_backend_cuda_context &, ggml_cuda_w8a8_act &, int64_t, int64_t) { GGML_ABORT("w8a8 on HIP"); }
++bool ggml_cuda_w8a8_norm_fusion_enabled() { return false; }
++bool ggml_cuda_w8a8_norm_check_enabled() { return false; }
++int64_t ggml_cuda_w8a8_act_mismatches(ggml_backend_cuda_context &, ggml_cuda_w8a8_act &, ggml_cuda_w8a8_act &) { return 0; }
++void ggml_cuda_w8a8_quantize(ggml_backend_cuda_context &, ggml_cuda_w8a8_act &, const void *, bool, int64_t, int64_t, int64_t, bool, float, float) { GGML_ABORT("w8a8 on HIP"); }
++void ggml_cuda_w8a8_mul_mat(ggml_backend_cuda_context &, const ggml_tensor *, const ggml_cuda_w8a8_act &, ggml_tensor *) { GGML_ABORT("w8a8 on HIP"); }
++void ggml_cuda_w8a8_mul_mat(ggml_backend_cuda_context &, const ggml_tensor *, const ggml_tensor *, ggml_tensor *) { GGML_ABORT("w8a8 on HIP"); }
++bool ggml_cuda_w8a8_glu_supported(const ggml_backend_cuda_context &, const ggml_tensor *, const ggml_tensor *, const ggml_tensor *) { return false; }
++void ggml_cuda_w8a8_glu(ggml_backend_cuda_context &, const ggml_tensor *, const ggml_cuda_w8a8_act &, ggml_tensor *, ggml_tensor *) { GGML_ABORT("w8a8 on HIP"); }
++#else
+ #include "w8a8-mm.cuh"
+ #include "w8a8.cuh"
+ #if W8A8_BM == 128 && W8A8_WM == 64   // the dp4a / Turing kernels' token mapping (research builds with other tiles: neither)
+@@ -294,3 +308,5 @@ void ggml_cuda_w8a8_glu(ggml_backend_cuda_context & ctx, const ggml_tensor * mm,
+     ggml_cuda_w8a8_quantize(ctx, act2, glu->data, f16, F, glu->ne[1], F);
+     ggml_cuda_w8a8_mul_mat(ctx, mm_out->src[0], act2, mm_out);
+ }
++
++#endif // GGML_USE_HIP
+diff --git a/src/ggml-cuda/w8a8.cuh b/src/ggml-cuda/w8a8.cuh
+index ca64e888..ba369879 100644
+--- a/src/ggml-cuda/w8a8.cuh
++++ b/src/ggml-cuda/w8a8.cuh
+@@ -26,8 +26,16 @@
+ // accumulator on real activations is 41x below 2^31 (w8a8-format.cuh). The MMA is the saturating one, but with
+ // its zero C operand the accumulation is the IMAD's, which would wrap.
+ 
++#if defined(GGML_USE_HIP)
++#include <hip/hip_runtime.h>
++#else
+ #include <cuda_runtime.h>
++#endif
++#if defined(GGML_USE_HIP)
++#include <hip/hip_fp16.h>
++#else
+ #include <cuda_fp16.h>
++#endif
+ #include <cstdint>
+ 
+ #if defined(__CUDA_ARCH__) && __CUDA_ARCH__ >= 800

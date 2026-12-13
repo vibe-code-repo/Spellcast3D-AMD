@@ -127,6 +127,8 @@ class TriflowAdapter(ToolAdapter):
             # nothing may be written into TriFlow's folder: its bytecode goes into the venv
             "PYTHONPYCACHEPREFIX": str(paths.venv_dir(self.tool_id) / "pycache"),
         }
+        if os.environ.get("SPELLCAST_ROCM") == "1":     # SC3D: AMD card: the ROCm stand-ins (spconv, torchsparse, pyrender) first
+            extra["PYTHONPATH"] = os.pathsep.join([str(paths.CODE / "rocm_shims"), extra["PYTHONPATH"]])
         attn = attn_backend(self._gpu.compute_cap if self._gpu else None)
         if attn:
             extra["ATTN_BACKEND"] = attn
@@ -138,7 +140,9 @@ class TriflowAdapter(ToolAdapter):
             argv=[str(paths.venv_python(self.tool_id)), str(paths.LAUNCHERS / "triflow_server.py"),
                   "--repo", str(repo),
                   "--port", str(port),
-                  "--projects-root", str(paths.PROJECTS)],
+                  "--projects-root", str(paths.PROJECTS),
+                  # SC3D: AMD card (ROCm): torch's SDPA (no flash_attn CUDA kernels)
+                  *(["--attn", "sdpa"] if os.environ.get("SPELLCAST_ROCM") == "1" else [])],
             cwd=repo,
             env=env,
             ready_timeout=READY_TIMEOUT,

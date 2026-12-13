@@ -669,23 +669,24 @@ def recentre_fans(vertices: Any, faces: Any, before: int) -> int:
     # Only the fans: a few thousand of the mesh's millions of faces. As 64-bit indices all of them would take
     # 24 bytes a face on the card (225 MB for 9.4M faces) right when the decoders' memory is still in use.
     faces = faces[(faces >= before).any(dim=1)].long()
-    total = torch.zeros((added, 3), dtype=torch.float64, device=vertices.device)
-    count = torch.zeros(added, dtype=torch.float64, device=vertices.device)
+    # SC3D: float64 index_add_ (atomics) hangs the GPU on RDNA3 (gfx1100): the fans are few, sum them on the CPU
+    total = torch.zeros((added, 3), dtype=torch.float64)
+    count = torch.zeros(added, dtype=torch.float64)
     for corner in range(3):                     # each new vertex takes the rim corners of its fan
         fan = faces[:, corner] >= before
-        centre = faces[fan, corner] - before
+        centre = (faces[fan, corner] - before).cpu()
         for other in range(3):
             if other != corner:
                 rim = faces[fan, other]
                 old = rim < before
-                total.index_add_(0, centre[old], vertices[rim[old]].double())
-                count.index_add_(0, centre[old], torch.ones(int(old.sum()), dtype=torch.float64,
-                                                            device=vertices.device))
+                total.index_add_(0, centre[old.cpu()], vertices[rim[old]].double().cpu())
+                count.index_add_(0, centre[old.cpu()], torch.ones(int(old.sum()), dtype=torch.float64))
     placed = count > 0
     mean = total[placed] / count[placed, None]
     moved = vertices[before:]                   # a view: writing it updates the mesh
-    wrong = int(((moved[placed].double() - mean).abs() > 1e-4).any(dim=1).sum())
-    moved[placed] = mean.to(vertices.dtype)
+    placed_dev = placed.to(vertices.device)
+    wrong = int(((moved[placed_dev].double().cpu() - mean).abs() > 1e-4).any(dim=1).sum())
+    moved[placed_dev] = mean.to(vertices.device, vertices.dtype)
     return wrong
 
 
@@ -848,7 +849,8 @@ def find_inner_copy(vertices: Any, faces: Any, source: tuple[Any, Any], bvh: Any
     volume = (tri[:, 0] * torch.cross(tri[:, 1], tri[:, 2], dim=1)).sum(1).double()   # 6x signed volume
     centres = tri.mean(dim=1)
     del tri
-    volumes = torch.zeros(count, dtype=torch.float64, device=device).index_add_(0, component, volume)
+    # SC3D: float64 index_add_ (atomics) hangs the GPU on RDNA3 (gfx1100): sum the volumes on the CPU
+    volumes = torch.zeros(count, dtype=torch.float64).index_add_(0, component.cpu(), volume.cpu()).to(device)
     negative = volumes < 0
     whole = negative[component] if bool((~negative).any()) else none.clone()
     info["whole"] = int(whole.sum())
@@ -975,6 +977,9 @@ def drop_inner_shells() -> None:
     one such hole in its shoulder; pixal3d_guard has the numbers). o_voxel.postprocess looks the function
     up on the module at call time, so replacing the module attribute covers Pixal3D's own page too.
     """
+    if os.environ.get("SC3D_SKIP_INNER") == "1":   # SC3D: its extra BVH kernels hung the GPU on ROCm
+        print("[spellcast] Skipping the hidden-inner-copy clean-up (SC3D_SKIP_INNER).", flush=True)
+        return
     try:
         import cumesh
         from cumesh import remeshing

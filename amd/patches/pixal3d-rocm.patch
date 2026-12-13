@@ -1,0 +1,60 @@
+diff --git a/app.py b/app.py
+index 48479df..a6558e4 100644
+--- a/app.py
++++ b/app.py
+@@ -65,7 +65,7 @@ CASCADE_LR_RESOLUTION = 512
+ CASCADE_MAX_NUM_TOKENS = 49152
+ 
+ # MoGe defaults
+-MOGE_MODEL_NAME = "Ruicheng/moge-2-vitl"
++MOGE_MODEL_NAME = "microsoft/moge-2-vitl"   # SC3D: the weights moved here from Ruicheng/moge-2-vitl
+ WILD_MESH_SCALE = 1.0
+ WILD_EXTEND_PIXEL = 0
+ WILD_IMAGE_RESOLUTION = 512
+diff --git a/pixal3d/staged/builders.py b/pixal3d/staged/builders.py
+index 6c6f0e0..f781588 100644
+--- a/pixal3d/staged/builders.py
++++ b/pixal3d/staged/builders.py
+@@ -35,7 +35,7 @@ import torch.nn as nn
+ from ..modules import exact
+ 
+ NAMES = ("rembg", "moge", "dino", "naf")
+-MOGE_REPO = "models--Ruicheng--moge-2-vitl"        # app.py MOGE_MODEL_NAME, as the Hugging Face cache names it
++MOGE_REPO = "models--microsoft--moge-2-vitl"        # app.py MOGE_MODEL_NAME, as the Hugging Face cache names it
+ 
+ 
+ @dataclass(frozen=True)
+diff --git a/pixal3d/staged/hi3d.py b/pixal3d/staged/hi3d.py
+index 55a9b79..eaf4dc6 100644
+--- a/pixal3d/staged/hi3d.py
++++ b/pixal3d/staged/hi3d.py
+@@ -193,12 +193,15 @@ def native_convolutions(model: Any) -> int:
+     conv_spconv's products on torch.mm (conv_spconv.runs_products: spconv has no GEMM kernels for the card), which
+     then take each kernel offset's product, as for Pixal3D's own decoders. The weights' layout is the same for every
+     algorithm. Returns how many were switched."""
+-    from ..modules.sparse.conv import conv_spconv
++    try:
++        from ..modules.sparse.conv import conv_spconv
+ 
+-    if not conv_spconv.runs_products():
++        if not conv_spconv.runs_products():
++            return 0
++        from spconv.pytorch import ConvAlgo
++        from spconv.pytorch.conv import SparseConvolution
++    except ImportError:     # SC3D: ROCm - no compiled spconv; the pure-torch stand-in (rocm_shims/spconv) needs none of this
+         return 0
+-    from spconv.pytorch import ConvAlgo
+-    from spconv.pytorch.conv import SparseConvolution
+ 
+     count = 0
+     for module in model.modules():
+@@ -342,7 +345,8 @@ def accelerate(device: str) -> None:
+ 
+     from ..modules import fused, precision
+ 
+-    accel.FUSED = fused.MODE == "rounded" and precision.profile().triton
++    accel.FUSED = (fused.MODE == "rounded" and precision.profile().triton
++                   and os.environ.get("SPELLCAST_ROCM") != "1")   # SC3D: its inline PTX does not compile for AMD
+     card = torch.device(device)
+     _restore_spconv_choices(card)
+     if card.type != "cuda":

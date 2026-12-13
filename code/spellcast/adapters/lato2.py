@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import asyncio
 import functools
+import os
 from typing import Any, Mapping
 
 import httpx
@@ -91,7 +92,9 @@ class Lato2Adapter(ToolAdapter):
                   "--models", str(paths.MODELS_LATO2),
                   "--port", str(port),
                   "--low-vram", low_vram if low_vram in LOW_VRAM else "auto",
-                  "--projects-root", str(paths.PROJECTS)],
+                  "--projects-root", str(paths.PROJECTS),
+                  # SC3D: AMD card (ROCm): torch's SDPA (no flash_attn CUDA kernels)
+                  *(["--attn", "sdpa"] if os.environ.get("SPELLCAST_ROCM") == "1" else [])],
             cwd=paths.LATO2_DIR,
             env=paths.clean_env(self.tool_id),
             ready_timeout=READY_TIMEOUT,

@@ -58,7 +58,7 @@ if os.name != "nt":
     # hub puts that folder on the path), so they are not among the files checked here.
     DLL_NAME = "libstable-diffusion.so"
     CUDA_DLLS = ()
-    GGML_DLLS = ("libggml.so", "libggml-base.so", "libggml-cuda.so")
+    GGML_DLLS = () if os.environ.get("SPELLCAST_ROCM") == "1" else ("libggml.so", "libggml-base.so", "libggml-cuda.so")
 
 # ---- enums (only the values Spellcast3D uses or checks) ---------------------------------------------------------
 STD_DEFAULT_RNG, CUDA_RNG, CPU_RNG, RNG_TYPE_COUNT = 0, 1, 2, 3
