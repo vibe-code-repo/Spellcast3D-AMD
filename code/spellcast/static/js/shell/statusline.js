@@ -16,9 +16,9 @@ import { showLog } from './logtail.js';
 
 const VERB = {
   images: 'Making pictures', mesh: 'Making 3D models', omnitexture: 'Painting Omni-Textures', retopo: 'Retopologizing',
-  projection: 'Baking textures',
+  projection: 'Baking textures', rig: 'Rigging',
 };
-const TOOLS = ['qwen', 'forge', 'pixal3d', 'imesh', 'lato2', 'triflow'];
+const TOOLS = ['qwen', 'forge', 'pixal3d', 'imesh', 'lato2', 'triflow', 'skintokens'];
 
 const since = new Map();   // what is going on -> when it began, as far as this page knows
 /**

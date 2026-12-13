@@ -13,7 +13,7 @@
  */
 export const STAGE_TOOLS = {
   images: ['qwen', 'forge'], mesh: ['pixal3d'], omnitexture: ['qwen'], retopo: ['triflow', 'lato2', 'imesh'],
-  projection: ['imesh'],
+  projection: ['imesh'], rig: ['skintokens'],
 };
 
 /**

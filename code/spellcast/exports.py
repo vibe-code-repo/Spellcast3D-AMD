@@ -14,6 +14,7 @@ removed; nothing else in the folders is touched. The files of a prop, flat in it
     the bake (Projection)      Wooden_barrel.glb, .fbx (maps embedded), .obj + .mtl + Wooden_barrel_<map>.png
     the 3D model (3D stage)    Wooden_barrel_high.glb, _high.fbx, _high.obj + _high.mtl + _high_<map>.png
     the retopo alone           Wooden_barrel_retopo.obj  (Export all, for a prop that is not baked)
+    the rigged model (Rig)     Wooden_barrel_rigged.glb  (as it was rigged: its own placement, no FBX / OBJ)
 
 Export all saves a prop with neither a bake nor a retopo as its 3D model, or as its Omni-Texture while that is used
 (the 3D stage's buttons always save the 3D model itself).
@@ -47,7 +48,7 @@ from .projects import VIEWPORT_FILE, ProjectError, ProjectStore, safe_name, omni
 
 log = logging.getLogger(__name__)
 
-EXPORT_STAGES = ("mesh", "projection")
+EXPORT_STAGES = ("mesh", "projection", "rig")
 EXPORT_FORMATS = ("glb", "fbx", "obj")
 CONVERTED = ("fbx", "obj")          # the formats export_worker.py makes out of a GLB
 CONVERT_TIMEOUT = 15 * 60.0         # a million triangles take seconds; this only catches a hung worker
@@ -56,7 +57,7 @@ CACHE_VERSION = 1                   # raise it when the worker's files change, s
 CACHE_FOLDER = "export_cache"       # props/<id>/export_cache/<stage>/<format>/
 _SOURCE_FILE = "source.json"        # in a cache folder: the GLB and name it was made from, and its files
 # The suffixes a prop's file stem is also used with: a stem is only free when none of them is taken.
-_VARIANTS = ("", "_high", "_retopo")
+_VARIANTS = ("", "_high", "_retopo", "_rigged")
 _MTL_MAP_KEYWORDS = frozenset({"map_kd", "map_ka", "map_ks", "map_ns", "map_d", "map_bump", "bump", "norm", "disp",
                                "decal", "refl", "map_pr", "map_pm", "map_ps", "map_ke"})
 NO_EXPLORER_ENV = "SPELLCAST_NO_EXPLORER"
@@ -294,10 +295,12 @@ class Exporter:
         """One file (an OBJ with its MTL and maps) of one prop, into the prop's folder: the 3D model (stage
         "mesh") or the bake ("projection") as "glb", "fbx" or "obj"."""
         if stage not in EXPORT_STAGES:
-            raise ProjectError('Choose what to save: "mesh" (the 3D model) or "projection" (the textured '
-                               'low poly).')
+            raise ProjectError('Choose what to save: "mesh" (the 3D model), "projection" (the textured '
+                               'low poly) or "rig" (the rigged model).')
         if fmt not in EXPORT_FORMATS:
             raise ProjectError('Choose the file type: "glb", "fbx" or "obj".')
+        if stage == "rig" and fmt != "glb":
+            raise ProjectError("The rigged model is saved as a GLB (its skeleton and weights go with it).")
         data = self.store.get_project(project)
         prop = self.store.get_prop(project, prop_id)
         if prop["draft"]:
@@ -305,7 +308,13 @@ class Exporter:
         stem = file_stems(data["props"])[prop_id]
         folder = self.store.export_dir(data)
         saved = Saved(folder, folder / stem)
-        if stage == "mesh":
+        if stage == "rig":
+            rigged = self.store.result_file(project, prop, "rig", "glb")
+            if rigged is None:
+                raise ProjectError("This prop is not rigged yet. Rig it in the Rig stage first.", 409)
+            name = f"{stem}_rigged"
+            self._place(rigged, saved, f"{name}.glb")
+        elif stage == "mesh":
             high = self.store.result_file(project, prop, "mesh", "glb")
             if high is None:
                 raise ProjectError("This prop has no 3D model yet. Make one in the 3D stage first.", 409)
@@ -376,6 +385,9 @@ class Exporter:
                     self._save_model(project, prop, "omnitexture", high, f"{stem}_high", EXPORT_FORMATS, saved)
                 elif (high := self.store.result_file(project, prop, "mesh", "glb")) is not None:
                     self._save_model(project, prop, "mesh", high, f"{stem}_high", EXPORT_FORMATS, saved)
+                # The rigged model goes with it, as it was rigged (a GLB with its skeleton and weights).
+                if (rigged := self.store.result_file(project, prop, "rig", "glb")) is not None:
+                    self._place(rigged, saved, f"{stem}_rigged.glb")
             except ProjectError as e:
                 refused.append(str(e))
                 saved.warnings.append(f"{prop['name']}: {e}")

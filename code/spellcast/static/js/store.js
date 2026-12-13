@@ -10,26 +10,28 @@ export { STAGE_TOOLS };
 
 export const TOOL_NAMES = {
   qwen: 'Qwen-Image 2.1', forge: 'Forge Neo', pixal3d: 'Pixal3D', imesh: 'Instant Meshes', lato2: 'LATO.2', triflow: 'TriFlow',
+  skintokens: 'SkinTokens',
 };
 // What each tool is for, in the words the status line, the install card and Settings > Debugging use.
 export const TOOL_ROLES = {
   qwen: 'image generator', forge: 'image generator', pixal3d: '3D generator', imesh: 'retopology tool',
-  lato2: 'AI retopology tool', triflow: 'AI retopology tool',
+  lato2: 'AI retopology tool', triflow: 'AI retopology tool', skintokens: 'rigging tool',
 };
 // The same per stage: Instant Meshes is the texture baker in the Projection stage.
 export const STAGE_ROLES = {
   images: 'image generator', mesh: '3D generator', refine: '3D generator', omnitexture: 'image generator', retopo: 'retopology tool',
-  projection: 'texture baker',
+  projection: 'texture baker', rig: 'rigging tool', rigging: 'rigging tool',
 };
 // Said while a tool loads: "Loading the image generator… (the first time takes about a minute)".
 export const FIRST_START = {
   qwen: 'this can take a minute', forge: 'the first time takes about a minute', pixal3d: 'about a minute',
-  lato2: 'this can take a minute', triflow: 'this can take a minute',
+  lato2: 'this can take a minute', triflow: 'this can take a minute', skintokens: 'a few seconds',
 };
 // How long a start takes ("Starting again takes about a minute"). Pixal3D answers as soon as its libraries are
 // loaded: it reads each of its models from disk when a job needs it.
 export const TOOL_ETA = {
   qwen: 'about a minute', forge: '30-90 seconds', pixal3d: 'about a minute', imesh: 'a few seconds', lato2: 'about a minute', triflow: 'about a minute',
+  skintokens: 'a few seconds',
 };
 export const RUNNING = new Set(['starting', 'ready', 'busy']);
 export const ACTIVE_JOB = new Set(['queued', 'starting_tool', 'running']);
@@ -42,9 +44,10 @@ export const PROP_ENDED = new Set(['done', 'failed', 'cancelled']);
 // image generator spellcast3d-config.ini picks (imageTool); Omni-Texture on Qwen-Image 2.1 only (omniTool).
 // 3D-Refine is a page of its own, not a stage of the hub's: its jobs, tool and snapshots are the 3D stage's
 // (workStage; the hub's paths.PAGE_STAGES). All Pivots and Export ask the hub for no job and run no tool.
-export const STAGES = ['images', 'mesh', 'refine', 'omnitexture', 'retopo', 'projection', 'pivots', 'export'];
+// "rigging" is the page of the hub's stage "rig" (the name "rig" was the old Pivots page's: projects._RENAMED_STAGES).
+export const STAGES = ['images', 'mesh', 'refine', 'omnitexture', 'retopo', 'projection', 'rigging', 'pivots', 'export'];
 /** The hub's stage whose jobs, tool and snapshots a stage of the page shows. */
-export const workStage = (stage) => (stage === 'refine' ? 'mesh' : stage);
+export const workStage = (stage) => (stage === 'refine' ? 'mesh' : stage === 'rigging' ? 'rig' : stage);
 export const STAGE_TOOL = {
   get images() { return imageTool(); },
   mesh: 'pixal3d',
@@ -52,6 +55,8 @@ export const STAGE_TOOL = {
   get omnitexture() { return omniTool(); },
   retopo: 'imesh',
   projection: 'imesh',
+  rigging: 'skintokens',
+  rig: 'skintokens',
   pivots: null,
   export: null,
 };
@@ -100,7 +105,7 @@ export const stageTool = (stage, prop = null) => (prop && stage === 'retopo' ? t
 // The tools one of several doing the same work: the page names them ("Loading LATO.2…", "Loading
 // Qwen-Image 2.1…": spellcast3d-config.ini picks the image generator); the others by what they do
 // ("Loading the 3D generator…").
-const NAMED = new Set(['qwen', 'forge', 'lato2', 'triflow']);
+const NAMED = new Set(['qwen', 'forge', 'lato2', 'triflow', 'skintokens']);
 
 /** A tool in a sentence: "LATO.2", "Qwen-Image 2.1", or "the 3D generator". */
 export const toolNoun = (tool) => (NAMED.has(tool) ? toolName(tool) : `the ${TOOL_ROLES[tool] || tool}`);

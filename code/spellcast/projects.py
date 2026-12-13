@@ -210,7 +210,19 @@ STAGE_DEFAULTS: dict[str, dict[str, dict[str, Any]]] = {
         "outputs": {"glb": None, "fbx": None, "obj": None, "maps": [], "source_mesh": None,
                     "source_retopo": None, "stale": False, "stats": None},
     },
+    "rig": {
+        # The rigging tool (SkinTokens, adapters/skintokens.py): device "vulkan" (the graphics card) or "cpu";
+        # postprocess: SkinTokens' surface-locality clean-up of the weights; source: the model that is rigged -
+        # "auto" (the baked low poly when there is one, else the detailed model), "low" or "high" (RIG_SOURCES).
+        "settings": {"device": "vulkan", "postprocess": False, "source": "auto"},
+        # glb: the rigged model (rig/r_NNN/rig.glb: the source's mesh and textures with a skeleton and skin weights);
+        # source: the model it was made from; source_stage: its stage ("projection", "omnitexture" or "mesh"); stale:
+        # that model changed since (apply_stage_patch); stats: bones, vertices, textured, seconds, device, warning.
+        "outputs": {"glb": None, "source": None, "source_stage": None, "stale": False, "stats": None},
+    },
 }
+RIG_DEVICES: tuple[str, ...] = ("vulkan", "cpu")
+RIG_SOURCES: tuple[str, ...] = ("auto", "low", "high")
 EDITABLE_STAGES: tuple[str, ...] = tuple(STAGE_DEFAULTS)
 DEFAULT_STAGE_SETTINGS: dict[str, dict[str, Any]] = {k: v["settings"] for k, v in STAGE_DEFAULTS.items()}
 _STAGE_OUTPUTS: dict[str, dict[str, Any]] = {k: v["outputs"] for k, v in STAGE_DEFAULTS.items()}
@@ -808,6 +820,36 @@ OMNITEXTURE_BOLDNESS, OMNITEXTURE_BOLDEST = 0.25, 0.5
 # Settings a page once offered and a project's file may still hold: what Qwen-Image was shown in the depth map's
 # place, and how the depth map was drawn. Dropped when the file is read - a job takes its params from these.
 OMNITEXTURE_RETIRED = ("show", "depth_power", "depth_occlusion")
+
+
+def check_rig_settings(changes: dict[str, Any]) -> dict[str, Any]:
+    """Rig settings a page sends (PATCH) or a job's parameters, checked -> a copy. ProjectError (400)."""
+    out = dict(changes)
+    unknown = set(out) - set(DEFAULT_STAGE_SETTINGS["rig"])
+    if unknown:
+        raise ProjectError(f"Unknown rig setting: {', '.join(sorted(unknown))}.")
+    if "device" in out and out["device"] not in RIG_DEVICES:
+        raise ProjectError('The rigging device must be "vulkan" (the graphics card) or "cpu".')
+    if "postprocess" in out and not isinstance(out["postprocess"], bool):
+        raise ProjectError("Clean-up of the weights is on or off (true or false).")
+    if "source" in out and out["source"] not in RIG_SOURCES:
+        raise ProjectError('The model to rig must be "auto", "low" (the baked low poly) or "high" (the 3D model).')
+    return out
+
+
+def rig_source(prop: dict[str, Any], choice: str = "auto") -> tuple[str | None, str | None]:
+    """The model a prop's rig is made from -> (its path relative to the prop's folder, its stage), (None, None)
+    when there is none: the baked low poly (projection.glb: clean and textured) for "low" and, when there is one,
+    for "auto"; else the detailed model the bake reads (high_poly: its Omni-Texture while used, else the 3D model)."""
+    baked = (prop.get("projection") or {}).get("glb")
+    if choice in ("auto", "low") and baked:
+        return baked, "projection"
+    if choice == "low":
+        return None, None
+    high = high_poly(prop)
+    if not high:
+        return None, None
+    return high, "omnitexture" if omnitexture_used(prop) else "mesh"
 
 
 def check_omnitexture_settings(changes: dict[str, Any]) -> dict[str, Any]:
@@ -1937,6 +1979,8 @@ class ProjectStore:
                     settings[key] = check_mesh_settings(settings[key])
                 elif key == "omnitexture":
                     settings[key] = check_omnitexture_settings(settings[key])
+                elif key == "rig":
+                    settings[key] = check_rig_settings(settings[key])
             else:
                 raise ProjectError(f'"{key}" cannot be changed on a prop.')
         with self._editing(project) as data:
@@ -2244,6 +2288,10 @@ class ProjectStore:
                                       else FIRST_RETOPO_METHOD)
             was_stale = block.get("stale") is True
             was_used = omnitexture_used(prop)
+            rig = prop.get("rig") if isinstance(prop.get("rig"), dict) else None
+            if (rig and rig.get("glb") and stage != "rig" and stage == rig.get("source_stage")
+                    and isinstance(patch.get("glb"), str)):
+                rig["stale"] = True     # the model it was rigged from was made again (the rig keeps its own copy)
             was_current = refinements(block)[1]
             block.update(patch)
             prop[stage] = block

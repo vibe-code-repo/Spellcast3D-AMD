@@ -9,6 +9,7 @@ from .imesh import ImeshAdapter
 from .lato2 import Lato2Adapter
 from .pixal3d import Pixal3DAdapter
 from .qwen import QwenAdapter
+from .skintokens import SkinTokensAdapter
 from .triflow import TriflowAdapter
 
 # The image generators, one of which the root config file picks (spellcast/config.py image_backend), in the order
@@ -26,8 +27,9 @@ def build_adapters(image_backend: str | None = None) -> dict[str, ToolAdapter]:
         paths.IMESH: ImeshAdapter(),
         paths.LATO2: Lato2Adapter(),
         paths.TRIFLOW: TriflowAdapter(),
+        paths.SKINTOKENS: SkinTokensAdapter(),
     }
 
 
 __all__ = ["LaunchSpec", "StageContext", "StageError", "ToolAdapter", "ForgeAdapter", "ImeshAdapter", "Lato2Adapter",
-           "Pixal3DAdapter", "QwenAdapter", "TriflowAdapter", "IMAGE_ADAPTERS", "build_adapters"]
+           "Pixal3DAdapter", "QwenAdapter", "TriflowAdapter", "SkinTokensAdapter", "IMAGE_ADAPTERS", "build_adapters"]

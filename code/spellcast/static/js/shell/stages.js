@@ -23,13 +23,17 @@ export const STAGE_INFO = {
   },
   retopo: { title: 'Retopo', heading: 'All Retopo', tip: 'Clean, game-ready polygons and UVs for every 3D model' },
   projection: { title: 'Projection', heading: 'Project All', tip: 'The detail and colours are baked onto the clean model' },
+  rigging: {
+    title: 'Rig', heading: 'Rig',
+    tip: 'A skeleton and skin weights for the props you choose (SkinTokens), and a test bench to pose them',
+  },
   pivots: { title: 'All Pivots', heading: 'All Pivots', tip: 'Where each model stands in its saved files: on the floor, moved or turned' },
   export: { title: 'Export', heading: 'Export All', tip: 'Every finished prop, saved into its own folder in the project folder' },
 };
 
 // The stages an artist may skip (the header's "Skip"; the hub's paths.SKIPPABLE_STAGES): the buttons that lead from
 // stage to stage pass over a skipped one. It is still there: a click on it in the header goes to it.
-export const SKIPPABLE = ['refine', 'omnitexture', 'retopo', 'projection', 'pivots'];
+export const SKIPPABLE = ['refine', 'omnitexture', 'retopo', 'projection', 'rigging', 'pivots'];
 
 /** The stages skipped now (the setting "skip_stages": the artist's way of working, in every project). */
 export const skippedStages = () => {

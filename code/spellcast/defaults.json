@@ -1,6 +1,6 @@
 {
   "ports": {"hub": 7770, "forge": 7771, "pixal3d": 7772, "imesh": 7773, "lato2": 7774, "triflow": 7775,
-            "qwen": 7776},
+            "qwen": 7776, "skintokens": 7777},
   "open_browser": true,
   "gpu_exclusive": true,
   "skip_stages": [],

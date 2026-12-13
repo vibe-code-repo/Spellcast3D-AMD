@@ -161,6 +161,18 @@ IMESH = "imesh"
 LATO2 = "lato2"
 TRIFLOW = "triflow"
 QWEN = "qwen"
+# SkinTokens (skin-tokens.cpp, a C++/GGML port of SkinTokens/TokenRig): the rigging tool of the "rig" stage. It is no
+# venv tool of the installer: its program is built into the container image (/opt/skin-tokens/bin/skintokens-cli) and
+# its models (LocalAI-io/SkinTokens-GGUF, F16) live in models/skintokens/F16 (the container fetches them at its first
+# start); a small launcher in Instant Meshes' venv runs it per prop (launchers/skintokens_server.py,
+# adapters/skintokens.py). Not in TOOL_IDS / ALL_VENV_IDS for that reason. The variables below override the defaults.
+SKINTOKENS = "skintokens"
+SKINTOKENS_BIN_ENV = "SPELLCAST_SKINTOKENS_BIN"          # the skintokens-cli program
+SKINTOKENS_MODELS_ENV = "SPELLCAST_SKINTOKENS_MODELS"    # the folder of its GGUF files (mesh-encoder, skin-vae, tokenrig)
+SKINTOKENS_DIR_ENV = "SPELLCAST_SKINTOKENS_DIR"          # or: a skin-tokens.cpp checkout (build/release/bin, models/)
+SKINTOKENS_LOADER_ENV = "SPELLCAST_SKINTOKENS_LOADER"    # optional: a dynamic loader to start it with (ld-linux)
+SKINTOKENS_LIBS_ENV = "SPELLCAST_SKINTOKENS_LIBS"        # optional: the loader's --library-path
+SKINTOKENS_ICD_ENV = "SPELLCAST_SKINTOKENS_VULKAN_ICD"   # optional: the Vulkan driver (an ICD's .so) it is to use
 TOOL_IDS: tuple[str, ...] = (FORGE, PIXAL3D, IMESH, LATO2, TRIFLOW, QWEN)
 ALL_VENV_IDS: tuple[str, ...] = (HUB, FORGE, PIXAL3D, IMESH, LATO2, TRIFLOW, QWEN)
 
@@ -184,7 +196,7 @@ STAGES: tuple[tuple[str, str | None], ...] = (
     ("omnitexture", QWEN),
     ("retopo", TRIFLOW),
     ("projection", IMESH),
-    ("rig", None),       # (rigging, to come: a prop's block of its own, no page yet)
+    ("rig", SKINTOKENS),   # rigging: a skeleton and skin weights (the page's "rigging": "rig" was the old Pivots)
 )
 # Every tool that can run a stage (the default first): the artist picks the retopology method per prop
 # (retopo.settings.method), and the image generator in spellcast3d-config.ini. The source of truth for "which
@@ -195,17 +207,19 @@ STAGE_TOOLS: dict[str, tuple[str, ...]] = {
     "omnitexture": (QWEN,),
     "retopo": (TRIFLOW, LATO2, IMESH),
     "projection": (IMESH,),
-    "rig": (),
+    "rig": (SKINTOKENS,),
 }
 # The page's stages (store.js STAGES): the hub's working ones; "refine" after the 3D models - a page of its own for
 # a second pass over them, whose jobs are the 3D stage's with the parameter "refine" (adapters/pixal3d.py); and two
 # that ask the hub for no job: "pivots" (where each model stands in its saved files: the prop's placement) and
 # "export" (the props saved into the exports folder, one after another).
-PAGE_STAGES: tuple[str, ...] = ("images", "mesh", "refine", "omnitexture", "retopo", "projection", "pivots",
-                                "export")
+# "rigging" is the page of the hub's stage "rig" (store.js workStage): a project saved on the old page "rig" opens on
+# Pivots (projects._RENAMED_STAGES), so the page has a name of its own.
+PAGE_STAGES: tuple[str, ...] = ("images", "mesh", "refine", "omnitexture", "retopo", "projection", "rigging",
+                                "pivots", "export")
 # The stages an artist may have the page pass over (the setting "skip_stages", the header's "Skip"): the page's
 # buttons that lead from stage to stage go round them. The hub makes nothing of it: every stage's work can be asked for.
-SKIPPABLE_STAGES: tuple[str, ...] = ("refine", "omnitexture", "retopo", "projection", "pivots")
+SKIPPABLE_STAGES: tuple[str, ...] = ("refine", "omnitexture", "retopo", "projection", "rigging", "pivots")
 
 
 def venv_dir(venv_id: str) -> Path:

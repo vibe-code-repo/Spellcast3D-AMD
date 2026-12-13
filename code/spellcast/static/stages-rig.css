@@ -1,0 +1,23 @@
+/* Spellcast3D-AMD: part of the AMD/ROCm port of Spellcast3D (https://github.com/IgorAherne/spellcast3d).
+   Copyright (c) 2026 Spellcast3D-AMD contributors. Licensed under the AGPL-3.0 (see code/LICENSE and NOTICE). */
+/* The Rig stage (js/stages/rigging.js): its own small viewer fills the stage box; the bone tools sit under it. */
+.rig-stagebox { min-height: 260px; }
+.rig-view { position: absolute; inset: 0; }
+.rig-canvas { position: absolute; inset: 0; }
+.rig-canvas > canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+.rig-note {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: min(460px, 80%);
+  text-align: center; color: var(--text-2); font-size: 14px; line-height: 1.6; pointer-events: none;
+}
+.rig-tools { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
+.rig-tools[hidden] { display: none; }
+.rig-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.rig-bones {
+  min-width: 220px; max-width: 100%; height: 30px; padding: 0 8px; color: var(--text); background: var(--field);
+  border: 1px solid var(--line-2); border-radius: var(--radius-sm);
+}
+.rig-slider { display: flex; align-items: center; gap: 8px; flex: 1 1 180px; min-width: 160px; }
+.rig-slider input { flex: 1; }
+.rig-axis { font-weight: 650; width: 1.2em; color: var(--text-2); }
+.rig-deg { width: 3.6em; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-2); }
+.rig-tools .btn.active { border-color: var(--accent); color: var(--accent); }
