@@ -1,150 +1,142 @@
-# Spellcast3D
+# Spellcast3D-AMD
 
-**[Windows Installer (Zip)](https://github.com/IgorAherne/spellcast3d/releases/latest)** &nbsp;|&nbsp; **[Linux Installer (Zip)](https://github.com/IgorAherne/spellcast3d/releases/latest)**
+> **Fork of [Spellcast3D](https://github.com/IgorAherne/spellcast3d) by Igor Aherne – original repository:
+> https://github.com/IgorAherne/spellcast3d**
+>
+> All credit for Spellcast3D – its idea, its stage-by-stage workflow, the hub, the page and the integration of every
+> tool – goes to Igor Aherne. Thank you, Igor, for making it free and open source. This fork only ports it to AMD
+> graphics cards (ROCm) and adds a rigging stage. Spellcast3D's own description, features and usage guide are in
+> [README-upstream.md](README-upstream.md) (the original README, unchanged).
 
-A free, open-source app specifically designed to <b>efficiently</b> make many game-ready 3D assets.</br>
-Runs **on your own PC**, in a browser. You need 8GB vram NVIDIA gpu and 16GB ram.
+Spellcast3D-AMD runs Spellcast3D on an **AMD Radeon** graphics card with **ROCm 7.2**, in a Docker container.
+It is an unofficial community port; it is neither made nor supported by Igor Aherne or AMD. Please report problems of
+the AMD port here, not in the original repository.
 
-<div align="center">
-  <a href="https://www.youtube.com/watch?v=PVsLIxGTDQM">
-    <img src="spellcast_yt_video_demo_banner.jpg" alt="Watch the Video" />
-  </a>
-</div>
+## Status
 
-Using asynchronous loading and Qwen-Image 2.1 + Pixal3D + TriFlow / LATO.2 / Instant Meshes.</br>
-Highly optimized by Claude Fable 5.2 over many iterations, down to c++ level.
+**Tested only on one PC:** AMD Radeon RX 7900 XT, 20 GB (gfx1100), ROCm 7.2.2, PyTorch 2.11.0+rocm7.2, Linux host
+with the `amdgpu` kernel driver. Other cards (RDNA2, RDNA4, Instinct, APUs) are **untested**; they may need another
+`GPU_TARGETS` / `HSA_OVERRIDE_GFX_VERSION` and may not work at all.
 
-The core idea is to develop several 3D assets simultaneously, when moving between stages.</br>
-**All Images -> All 3D Generations -> All Retopology -> All Projection**</br>
-Each neural net loads once per stage, and every 3D asset uses it.</br>
-Saves a lot of time, because we're not juggling networks back and forth.</br>
-So - the more 3D assets you create at once, the more time you save.
+What works on that card:
 
-![4 assets made one at a time load a neural net 12 times; stage by stage, only 3 times](spellcast3d-stage-by-stage.gif)
-
-<br>
-
-| Stage | What it does | Tool |
+| Stage | Tool | On ROCm |
 |---|---|---|
-| Images | render or import images or character sheets</br>create tileable textures | Qwen-Image 2.1 Turbo (built in)</br>FLUX.3 Klein / Forge Neo (optional) |
-| 3D | picture (or several views) -> textured high-poly mesh | [Pixal3D](https://github.com/IgorAherne/Pixal3D), optionally [Hi3D](http://hi3d.ai/) for the shape |
-| 3D-Refine | optional: goes over the 3D models you choose once more, for cleaner, crisper shapes | [Hi3D](http://hi3d.ai/) |
-| Omni-Texture | optional: repaints the colours, sharper, from 8 sides | Qwen-Image 2.1</br>Our albedo LoRA: [Marigold V2](https://github.com/huawei-bayerlab/marigold-v2)'s recipe</br>Detail: [4xNomos2](https://huggingface.co/Phips/4xNomos2_hq_mosr) (Upscaled) or [SeedVR2-3B](https://huggingface.co/ByteDance-Seed/SeedVR2-3B) (Detailed) |
-| Retopo | clean low-poly mesh with UVs | [TriFlow](https://github.com/IgorAherne/triflow), [LATO.2](https://github.com/IgorAherne/LATO2-stableprojectorz) or [Instant Meshes](https://github.com/IgorAherne/instant-meshes-py) |
-| Projection | bakes the detailed textures onto the clean mesh | Spellcast3D's own baker |
-| All Pivots | optional: stands each model on the floor, or moves and turns it, as its saved files will have it | |
-| Export | saves every prop: GLB, FBX, OBJ + PBR maps | |
+| Images | Qwen-Image 2.1 (stable-diffusion.cpp, built for HIP) | works |
+| Images | FLUX.3 Klein (optional) | **produces blank images** – use Qwen-Image |
+| 3D | Pixal3D, Hi3D refinement | works (torch SDPA, no SageAttention / int8 kernels) |
+| Omni-Texture | Qwen-Image 2.1 | works |
+| Retopo | Instant Meshes, LATO.2, TriFlow | work (LATO.2 / TriFlow on torch SDPA and the stand-ins below) |
+| Projection | Instant Meshes | works |
+| **Rig** (new) | SkinTokens ([skin-tokens.cpp](https://github.com/localai-org/skin-tokens.cpp), Vulkan) | works; with a test view (pick a bone, pose it, weight view, test animation) |
+
+Forge Neo (the optional Stable Diffusion WebUI image backend) is not part of this port.
+
+## What this fork changes
+
+* **ROCm stand-ins** (`code/rocm_shims/`): pure-PyTorch replacements for CUDA-only packages – `spconv`, `torchsparse`,
+  `flash_attn`, `nvdiffrast`, `pytorch3d.ops`, `natten`, `pyrender` – put on the GPU venv's path.
+* **AMD switches in the hub** (all behind `SPELLCAST_ROCM=1`, the image sets it): torch SDPA instead of
+  flash-attention / SageAttention, no int8 kernels, low-VRAM mode for Pixal3D, fp64 atomics moved to the CPU,
+  Qwen-Image's engine from the HIP build, Pixal3D's CUDA calibration skipped. Details in [AMD.md](AMD.md).
+* **A new Rig stage** (between Projection and Pivots): SkinTokens gives a prop a skeleton and skin weights; the
+  rigged model is exported as `<prop>_rigged.glb`.
+* **A Dockerfile** that builds everything from source on top of AMD's ROCm 7.2.2 image.
+* A small fix that is not AMD-specific: MoGe-2's weights moved from `Ruicheng/moge-2-vitl` to `microsoft/moge-2-vitl`.
 
 ## Requirements
 
-- Windows 10 or 11, 64-bit, or Linux (see [Linux](#linux) below)
-- NVIDIA graphics card with 8 GB of video memory or more, GTX 10xx series or newer</br>(RTX 30xx and newer are
-  the fastest)
-- 16 GB of RAM
-- About 103 GB of free disk space: downloads libraries, AI models
+* Linux x86_64 with the **`amdgpu` kernel driver** loaded (`/dev/kfd` and `/dev/dri` present). The ROCm user space
+  is inside the image; the host needs only the kernel driver (a recent distribution kernel has it).
+* Your user may access the GPU: the groups `video` and `render` (`./run.sh` finds their IDs).
+* **Docker** with Compose v2 (`docker compose`).
+* Disk: about **40 GB** for the image (the ROCm base image alone is ~29 GB) and about **113 GB** for the AI models,
+  plus room for projects. An SSD is strongly recommended (see *Known limitations / Help wanted*).
+* RAM: 32 GB recommended. VRAM: tested with 20 GB.
 
-Don't worry about Python, git or CUDA: they are inside the zip.
+## Quick start
 
-## Install
-
-1. Download `spellcast3d-<version>-windows.zip` from the
-   [Releases page](https://github.com/IgorAherne/spellcast3d/releases)
-2. Unzip it to a **short** place with only English letters, for example straight into `C:\`: the zip holds one
-   folder, `spellcast3d`, so that gives `C:\spellcast3d`.
-3. Double-click `run-browser\run-spellcast3d.bat`.
-
-Initial startup takes a few minutes and opens your browser.</br>
-The AI tools then install in the background (30 to 90 minutes, mostly downloads).
-
-### Linux
-
-The same cards and the same stages. You need a 64-bit Linux with glibc 2.35 or newer (Ubuntu 22.04,
-Debian 12, Fedora 36, or later), NVIDIA's own driver 570 or newer, `git`, `curl`, `unzip` and a C compiler
-(Ubuntu / Debian: `sudo apt install git curl unzip build-essential`).</br>
-
-1. Download `spellcast3d-<version>-linux.zip` from the
-   [Releases page](https://github.com/IgorAherne/spellcast3d/releases)
-2. Unzip it into a short place, for example your home folder: the zip holds one folder, `spellcast3d`.
-3. In a terminal, in that folder: `./run-browser/run-spellcast3d.sh`
-
-The first start downloads Spellcast3D's own Python into the folder and then goes on as on Windows.</br>
-Nothing else is installed into your system. Update with `tools/update.sh`.
-
-## Image generators
-
-Pick one per asset on the Images page, under *Model*:
-
-| Model | Speed</br>(1024 x 1024, RTX 3060) | Notes |
-|---|---|---|
-| **Qwen-Image 2.1 Turbo** | ~15 s | the default; installed at the first start |
-| **Qwen-Image 2.1 Full** | ~31 s | sometimes finer detail;</br>a 4.2 GB download, on request |
-| **FLUX.3 Klein** | ~30 s | follows *long prompts* best, no transparent background;</br>a 6.8 GB download, on request |
-
-All three take your words and up to 10 example pictures.</br>They can redraw the picture in the viewport with
-marks you paint over it.</br>Resolutions: 1K, 1.5K and 2K.
-
-**Forge Neo** is also supported.</br>Open `spellcast3d-config.ini` with Notepad before the
-first start and switch the backend:
-
-```ini
-; backend = qwen
-backend = forge
+```sh
+git clone <this repository> Spellcast3D-AMD && cd Spellcast3D-AMD
+./run.sh build        # builds the image: an hour or more (compiles stable-diffusion.cpp, skin-tokens.cpp, 3 extensions)
+./run.sh              # starts it in the background
+./run.sh logs -f      # follow the first start (model downloads)
 ```
 
-The same file sets the size of the built-in models (`quality`, `text_encoder`).</br>
-A bigger size is a little finer and needs more memory. The file explains each setting.
+Then open **http://127.0.0.1:7770**. Stop it with `./run.sh down`.
 
-## Models and disk space
+`docker compose build` uses BuildKit (the buildx plugin). Without it, build with the classic builder instead and
+start as above: `DOCKER_BUILDKIT=0 docker build --build-arg SPELLCAST_UID=$(id -u) --build-arg SPELLCAST_GID=$(id -g)
+-t spellcast3d-amd:latest .` (this is how the image was test-built).
 
-AI models (neural nets) live in the `models` folder.</br>
-Updates and reinstalls never touch it.</br> 
-Already have neural nets? Put them there first to skip download (see [`models/README.txt`](models/README.txt)).
+Without `run.sh`:
 
-| Folder | What | Size |
+```sh
+export VIDEO_GID=$(getent group video | cut -d: -f3) RENDER_GID=$(getent group render | cut -d: -f3)
+export SPELLCAST_UID=$(id -u) SPELLCAST_GID=$(id -g)
+docker compose build && docker compose up -d
+```
+
+The container uses the host's network (`network_mode: host`): the hub, like the original, listens on **127.0.0.1
+only** and refuses other clients, so the page is reachable from this PC only. Its tools use the ports 7771–7777 on
+127.0.0.1; do not run two instances at once.
+
+Settings (environment variables, e.g. in a `.env` file next to `docker-compose.yml`):
+
+| Variable | Default | Meaning |
 |---|---|---|
-| `models\qwen-image` | Qwen-Image 2.1 | ~11 GB (+4.2 GB for Full) |
-| `models\flux3-klein` | FLUX.3 Klein, optional | 6.8 GB |
-| `models\checkpoints` | your image models for Forge Neo | yours |
-| `models\pixal3d` | Pixal3D | ~27 GB, + up to 14 GB of faster-loading copies |
-| `models\pixal3d` | multi-view models, optional | 22 GB, + up to 14 GB of copies |
-| `models\hi3d` | Hi3D | 11.4 GB |
-| `models\lato2` | LATO.2 | 4.8 GB |
-| `models\triflow` | TriFlow | 1.3 GB |
+| `SPELLCAST_PORT` | `7770` | the hub's port |
+| `MODELS_DIR`, `PROJECTS_DIR`, `EXPORTS_DIR` | named volumes | a host folder to bind-mount instead (writable by `SPELLCAST_UID`) |
+| `GPU_TARGETS` | `gfx1100` | (build) the GPU architecture HIP code is compiled for |
+| `BUILD_JOBS` | `8` | (build) parallel compile jobs |
+| `HSA_OVERRIDE_GFX_VERSION` | `11.0.0` | as tested on the RX 7900 XT |
+| `SPELLCAST_NO_INSTALL` | `0` | `1`: start without the background installer (no downloads) |
+| `SPELLCAST_SKINTOKENS_DOWNLOAD` | `1` | `0`: do not fetch SkinTokens' models |
 
-Finished assets are saved into the `exports` folder, one folder per asset.
+## Models and downloads
 
-## Updating
+The image contains **no AI models**. At the first start the hub's background installer (Spellcast3D's own) downloads
+the models of Qwen-Image 2.1, Pixal3D (with MoGe-2, RMBG-2.0, DINOv3), LATO.2 and TriFlow into the `models` volume, and
+the entrypoint fetches SkinTokens' F16 GGUF bundle (`LocalAI-io/SkinTokens-GGUF`, pinned revision, SHA-256 checked,
+~1.2 GB). Hi3D's models (~11 GB) and optional models (FLUX.3 Klein, the full Qwen-Image model) are downloaded on
+request from the page. Altogether about **113 GB**. Downloads resume after an interruption; models you already have
+can be copied into the volume first (layout: `models/README.txt`).
 
-Close Spellcast3D and run `tools\update.bat`</br>
-It downloads the newest version and reinstalls only what changed.</br>
-Your projects, your settings and the `models` folder are kept.
+## Known limitations / Help wanted
 
-## Licences
+* **FLUX.3 Klein** produces blank images under ROCm. Qwen-Image 2.1 works and is the default.
+* **Stand-ins of unverified quality**: `spconv` implements submanifold convolutions only; `torchsparse` stride-1
+  convolutions only; `nvdiffrast` (rasterizer without antialiasing, bilinear textures without mipmaps),
+  `pytorch3d.ops` (kNN / ball query) and `natten` are plain-PyTorch stand-ins. Their results have not been measured
+  against the CUDA originals.
+* **RDNA3** has no fast fp64 atomics and no TF32: a few float64 sums run on the CPU; some steps are slower than on an
+  NVIDIA card of the same class.
+* **Rig stage**: the bones are named `bone_0`, `bone_1`, … (SkinTokens predicts no names); it runs on Vulkan (RADV),
+  not on ROCm, or on the CPU.
+* Pixal3D's per-card calibration (which times NVIDIA kernels) is skipped; the 3D stage runs with fixed choices.
+* **Heavy disk writes**: the first start downloads ~113 GB, and building the image writes several tens of GB. On an
+  old or QLC SSD watch for NVMe errors (`journalctl -k | grep -i nvme`).
+* **Windows is not supported.** WSL2 with ROCm-on-WSL is untested: there the GPU appears as `/dev/dxg` instead of
+  `/dev/kfd` and `/dev/dri`, so `docker-compose.yml` would need other devices, and the Rig stage (Vulkan) would fall
+  back to the CPU. Reports and patches are welcome.
+* **Only tested on an RX 7900 XT (RDNA3, gfx1100).** RDNA4 cards (for example the RX 9070, gfx1201) and other RDNA3
+  models are untested; `HSA_OVERRIDE_GFX_VERSION` defaults to `11.0.0` and must be changed or removed for them.
+  Reports from other cards are welcome.
+* Forge Neo is not supported.
 
-Each part keeps its own licence. Read them before selling anything you make: some parts allow
-non-commercial use only. [`README - LICENSE.txt`](README%20-%20LICENSE.txt) lists them all, with the
-notices some of them ask for.
+## Relationship to the original
 
-| Part | Licence |
-|---|---|
-| Spellcast3D, including its baker | [AGPL-3.0](LICENSE) |
-| Qwen-Image 2.1 | [Qwen Research License](https://huggingface.co/Qwen/Qwen-Image-2.1/blob/d26bb61231c349cf6b7896fa83353113880e1ba3/LICENSE) (renders/generations can be used commercially:</br>[Qwen's statement](https://x.com/QwenDevs/status/2101917379785838660)) |
-| Spellcast3D Albedo LoRA | [Qwen Research License](https://huggingface.co/IgorAherne/spellcast3d-marigold-albedo-qwen-image-2.1/blob/main/LICENSE) (renders/generations can be used commercially) |
-| 4xNomos2_hq_mosr (Omni-Texture's "Upscaled" detail) | [CC BY 4.0](https://huggingface.co/Phips/4xNomos2_hq_mosr), by Philip Hofmann |
-| SeedVR2-3B (Omni-Texture's "Detailed" detail) | [Apache-2.0](https://huggingface.co/ByteDance-Seed/SeedVR2-3B), by ByteDance Seed; run by [numz's SeedVR2 runner](https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler) (Apache-2.0) |
-| FLUX.3 Klein (optional) | [FLUX Kommunity License](https://huggingface.co/unsloth/flux-3-image-klein-GGUF/blob/12ef13ce920d53f45fe805093910c899668b9e76/LICENSE.md) |
-| Forge Neo (optional) | [AGPL-3.0](https://github.com/IgorAherne/stable-diffusion-webui-forge/blob/neo/LICENSE), and the licence of each image model you use with it |
-| Pixal3D | [MIT](https://github.com/IgorAherne/Pixal3D/blob/master/LICENSE); parts it downloads: [RMBG-2.0](https://huggingface.co/briaai/RMBG-2.0), [nvdiffrast](https://github.com/NVlabs/nvdiffrast/blob/main/LICENSE.txt), [nvdiffrec](https://github.com/NVlabs/nvdiffrec/blob/main/LICENSE.txt), [DINOv3](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md) |
-| Hi3D | [Hi3D Open License Agreement](https://huggingface.co/hi3d-official/Hi3Dv1.0/blob/d502e938cbedc6e87aba8884614c5ca6d177a4b6/LICENSE) |
-| TriFlow | [ADPNCL 1.0](https://github.com/IgorAherne/triflow/blob/main/LICENSE); part it downloads: [MeshLib](https://github.com/MeshInspector/MeshLib/blob/master/LICENSE) |
-| LATO.2 | [MIT](https://github.com/IgorAherne/LATO2-stableprojectorz/blob/master/LICENSE) |
-| Instant Meshes | [BSD-3-Clause](https://github.com/IgorAherne/instant-meshes-py/blob/master/LICENSE.txt) |
+This fork follows the upstream repository (git remote `upstream`); the AMD work lives on the branch `amd` on top of
+Spellcast3D 1.1.2 (commit `6c1b0d4`). The intent is to offer the changes back to Spellcast3D as pull requests where
+Igor wants them – for example the `SPELLCAST_ROCM` switches and the Rig stage – so that this fork can shrink or end.
 
-## For developers and LLMs
+## License
 
-Building from source, rebuilding the wheels and making a release: [`DEVELOPERS.md`](DEVELOPERS.md).
+Spellcast3D and this fork are licensed under the **GNU Affero General Public License v3.0** (`LICENSE`, `code/LICENSE`;
+Copyright (c) 2026 Igor Aherne). The changes of this fork are licensed under the same terms; see [NOTICE](NOTICE)
+for the list of modifications and their date.
 
-## Community
-
-[Discord](https://discord.gg/yg4dABJpyZ)</br>
-[Website](https://spellcast3d.com)
+The AI tools and models Spellcast3D runs keep their own licenses, some of them **non-commercial** (for example
+TriFlow's ADPNCL 1.0, MoGe-2's weights under CC BY-NC-SA 4.0, RMBG-2.0 under CC BY-NC 4.0). The original's
+plain-language summary is in [`README - LICENSE.txt`](README%20-%20LICENSE.txt); [NOTICE](NOTICE) lists the
+components this fork adds. Check each license before you use results commercially.

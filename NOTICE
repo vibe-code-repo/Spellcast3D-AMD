@@ -1,0 +1,82 @@
+Spellcast3D-AMD
+===============
+
+This is a modified version of Spellcast3D.
+
+  Spellcast3D
+  Copyright (c) 2026 Igor Aherne
+  https://github.com/IgorAherne/spellcast3d
+  Licensed under the GNU Affero General Public License v3.0 (LICENSE, code/LICENSE).
+
+The modifications are Copyright (c) 2026 Spellcast3D-AMD contributors and are licensed under the same GNU Affero
+General Public License v3.0. As section 5 a) of that license asks, this notice states that the work was modified,
+what was modified and when.
+
+Modifications (December 2026; based on Spellcast3D 1.1.2, upstream commit 6c1b0d4)
+-------------------------------------------------------------------------------------
+* code/rocm_shims/ (new): pure-PyTorch stand-ins for CUDA-only packages (spconv, torchsparse, flash_attn,
+  nvdiffrast, pytorch3d.ops, natten, pyrender) for AMD graphics cards with ROCm.
+* code/spellcast/adapters/{lato2,pixal3d,triflow}.py, launchers/{pixal3d_server,qwen_server,qwen_sdcpp}.py,
+  install/sdcpp.py, install/components.py: switches for ROCm (SPELLCAST_ROCM=1): torch SDPA instead of
+  flash-attention / SageAttention, no int8 kernels, Pixal3D in low-VRAM mode, float64 atomic sums on the CPU, an
+  optional skip of Pixal3D's hidden-inner-copy clean-up, Qwen-Image's engine from a HIP build of
+  stable-diffusion.cpp, no CUDA calibration of Pixal3D.
+* install/components.py, launchers/pixal3d_server.py, amd/patches/pixal3d-rocm.patch: MoGe-2's weights are read from
+  microsoft/moge-2-vitl (moved from Ruicheng/moge-2-vitl).
+* amd/patches/pixal3d-rocm.patch (new): applied to the Pixal3D checkout (code/pixal3d) when the container image is
+  built: the MoGe-2 repository name, and Hi3D's native convolutions / fused kernels off under ROCm.
+* amd/patches/sdcpp-ggml-hip.patch (new): applied to the ggml of Spellcast3D's stable-diffusion.cpp fork when the
+  image is built: the NVIDIA-only W8A8 / MMQX int8 paths are stubbed out for HIP.
+* A new "Rig" stage: code/spellcast/adapters/skintokens.py, launchers/skintokens_server.py,
+  static/js/stages/rigging.js, static/stages-rig.css (new); paths.py, projects.py, exports.py, defaults.json,
+  adapters/__init__.py, static/index.html, static/js/store.js, static/js/shell/stages.js,
+  static/js/shell/statusline.js, static/js/stages/rules.js (changed).
+* Dockerfile, docker-compose.yml, .dockerignore, run.sh, docker/ (new): the container build and start.
+* README.md (new; the original README is kept unchanged as README-upstream.md), AMD.md, NOTICE (new), .gitignore
+  (additions).
+
+Third-party components
+----------------------
+Spellcast3D runs AI tools and models that keep their own licenses; "README - LICENSE.txt" (from the original)
+summarizes them, and each tool's repository holds its license. Some of them are non-commercial. From the license
+files and notices in the source tree and the model downloads:
+
+* Qwen-Image 2.1 (model): Qwen RESEARCH LICENSE AGREEMENT. "Qwen is licensed under the Qwen RESEARCH LICENSE
+  AGREEMENT, Copyright (c) 2026 Hangzhou Tongyi Laboratory Technology Co., Ltd. All Rights Reserved."
+  Spellcast3D's albedo add-on for it is under the same agreement (models/qwen-image/albedo/NOTICE).
+* stable-diffusion.cpp (MIT), https://github.com/leejet/stable-diffusion.cpp - built here from Spellcast3D's fork
+  https://github.com/IgorAherne/stable-diffusion.cpp with ggml (MIT).
+* FLUX.3 Klein (optional model): FLUX Kommunity License, https://bfl.ai/licensing
+* Pixal3D: MIT, Copyright (c) 2026 Tencent (code/pixal3d/LICENSE, NOTICE; its NOTICE lists DINOv2 under Apache-2.0
+  and TRELLIS.2, Direct3D-S2 and MoGe under MIT).
+* MoGe-2 weights (microsoft/moge-2-vitl, used by Pixal3D): CC BY-NC-SA 4.0 - non-commercial (its model card: "The MIT
+  license for the source code does not apply to the model weights").
+* RMBG-2.0 (used by Pixal3D): CC BY-NC 4.0 - non-commercial (models/pixal3d/RMBG-2.0/LICENSE.txt).
+* DINOv3 (used by Pixal3D): the DINOv3 License (models/pixal3d/dinov3/LICENSE.md).
+* NAF (used by Pixal3D): Apache License 2.0.
+* Hi3D: Hi3D Open License Agreement Version 1.0. "Hi3D is licensed under the Hi3D Open License Agreement Version
+  1.0. Copyright (c) 2026 OCEANO HK HOLDING LIMITED. All rights not expressly granted are reserved. The Hi3D
+  trademarks are owned by OCEANO HK HOLDING LIMITED or its applicable affiliate(s)." (code/hi3d/LICENSE, NOTICE,
+  THIRD_PARTY_LICENSES.md)
+* Instant Meshes: BSD-style, Copyright (c) 2015 Wenzel Jakob, Daniele Panozzo, Marco Tarini, and Olga
+  Sorkine-Hornung (code/instant-meshes/LICENSE.txt).
+* LATO.2: MIT (code/lato2/LICENSE); it uses DINOv2 (Apache-2.0).
+* TriFlow: Automotive Development Public Non-Commercial License 1.0 - non-commercial. "TriFlow: Copyright (c) 2026
+  Haoxuan Li. Licensed under the Automotive Development Public Non-Commercial License v1.0." It runs on MeshLib,
+  whose license is a non-commercial trial (https://github.com/MeshInspector/MeshLib).
+* Forge Neo (not part of this port): AGPL-3.0.
+
+Added by this fork:
+* skin-tokens.cpp, https://github.com/localai-org/skin-tokens.cpp - Apache License 2.0. Its NOTICE: it uses ggml
+  (Copyright the ggml authors, https://github.com/ggml-org/ggml); "SkinTokens and TokenRig are Copyright the
+  VAST-AI-Research contributors and licensed under the MIT License" (https://github.com/VAST-AI-Research/SkinTokens).
+  The image keeps its LICENSE and NOTICE in /opt/skin-tokens.
+* SkinTokens GGUF models, https://huggingface.co/LocalAI-io/SkinTokens-GGUF - MIT License, Copyright (c) 2025
+  VAST-AI-Research.
+* Built from source in the image (each under its own license, see its repository): FlexGEMM
+  (https://github.com/JeffreyXiang/FlexGEMM), CuMesh (https://github.com/IgorAherne/CuMesh), o-voxel
+  (https://github.com/IgorAherne/TRELLIS.2-stableprojectorz).
+* The image is based on AMD's ROCm container image rocm/dev-ubuntu-22.04:7.2.2-complete and uses PyTorch for ROCm,
+  the LunarG Vulkan SDK (build only), CMake and nlohmann/json (build only), and Mesa's RADV Vulkan driver.
+
+This list is a summary, not legal advice; the license files are authoritative.
