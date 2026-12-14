@@ -178,5 +178,11 @@ RUN set -eux; \
     ../tools/python/bin/python3 ../docker/rocm_setup.py mark; \
     rm -rf /opt/spellcast3d/code/tmp/* /home/spellcast/.cache/pip
 
+# TriFlow's renderer (pyrender) needs libGLU; Spellcast3D's installer checks for it. (Last, so that the cached layers
+# above stay valid.)
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libglu1-mesa && rm -rf /var/lib/apt/lists/*
+USER spellcast
+
 VOLUME ["/opt/spellcast3d/models", "/opt/spellcast3d/projects", "/opt/spellcast3d/exports"]
 ENTRYPOINT ["/opt/spellcast3d/docker/entrypoint.sh"]
