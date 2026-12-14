@@ -19,6 +19,10 @@ case "$NAME" in
 flex_gemm)
   git clone -q https://github.com/JeffreyXiang/FlexGEMM.git "$W/flex_gemm"
   git -C "$W/flex_gemm" checkout -q -f 6f4147d7a22017f491167d2b6b37ce673566e8ee
+  # ROCm's Triton has no TF32 (tl.dot(..., input_precision='tf32') fails to compile): use IEEE precision.
+  sed -i 's/^allow_tf32 = True/allow_tf32 = False  # ROCm triton: tf32 not supported/' \
+      "$W/flex_gemm/flex_gemm/kernels/triton/spconv/config.py"
+  grep -q '^allow_tf32 = False' "$W/flex_gemm/flex_gemm/kernels/triton/spconv/config.py"
   D="$W/flex_gemm" ;;
 cumesh)
   git clone -q https://github.com/IgorAherne/CuMesh.git "$W/cumesh"
